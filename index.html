@@ -553,9 +553,9 @@
           ],
           [getMondayKey(addDays(getMondayDate(new Date()), 7))]: [
             { id: 'w1i1', name: 'Gasolina de la semana', amount: 20, dueDate: '', isAprox: true, done: false, category: 'fijos', syncedMonth: null },
-            { id: 'w1i2', name: 'Pasaje de Yarly', amount: 30, dueDate: '28/12', isAprox: false, done: false, category: 'prioridades', syncedMonth: null },
-            { id: 'w1i3', name: 'Gabriel B', amount: 57.5, dueDate: '28/12', isAprox: false, done: false, category: 'prioridades', syncedMonth: null },
-            { id: 'w1i4', name: 'Perfume de Esther 6/6', amount: 40.5, dueDate: '01/01', isAprox: false, done: false, category: 'prioridades', syncedMonth: null },
+            { id: 'w1i2', name: 'Pasaje de Yarly', amount: 30, dueDate: '28/12', isAprox: false, done: false, category: '', syncedMonth: null },
+            { id: 'w1i3', name: 'Gabriel B', amount: 57.5, dueDate: '28/12', isAprox: false, done: false, category: '', syncedMonth: null },
+            { id: 'w1i4', name: 'Perfume de Esther 6/6', amount: 40.5, dueDate: '01/01', isAprox: false, done: false, category: '', syncedMonth: null },
             { id: 'w1i5', name: 'Estrenos Creditotal 1/4', amount: 17.7, dueDate: '03/01', isAprox: false, done: false, category: 'prioridades', syncedMonth: null },
           ],
           [getMondayKey(addDays(getMondayDate(new Date()), 14))]: [
@@ -1473,19 +1473,21 @@
                           ${escapeHtml(item.name)}${item.isAprox ? ' <span class="text-slate-400">(aprox)</span>' : ''}: <span class="font-bold text-white">${fmtMoney(item.amount)}</span>
                           ${item.dueDate ? `<span class="text-slate-400">(${escapeHtml(item.dueDate)})</span>` : ''}
                         </div>
+                        ${item.category && CATEGORY_META[item.category] ? `
                         <div class="flex items-center gap-1.5 mt-1">
-                          <span class="text-[10px] px-1.5 py-0.5 rounded border ${(CATEGORY_META[item.category] || CATEGORY_META.prioridades).badge}">${(CATEGORY_META[item.category] || CATEGORY_META.prioridades).label}</span>
-                        </div>
+                          <span class="text-[10px] px-1.5 py-0.5 rounded border ${CATEGORY_META[item.category].badge}">${CATEGORY_META[item.category].label}</span>
+                        </div>` : ''}
                       </div>
                     </label>
                     <div class="flex items-center gap-1 shrink-0">
+                      ${item.category && CATEGORY_META[item.category] ? `
                       <button data-sync-witem="${w.key}|${item.id}" title="${item.syncedMonth ? 'Registrado en ' + item.syncedMonth : 'Pasar a ' + syncedMonthLabel}" class="px-1.5 py-1 rounded-lg text-[10px] font-semibold border transition ${
                         item.syncedMonth
                           ? 'bg-emerald-500/15 border-emerald-500/30 text-emerald-300'
                           : 'bg-surface-800 border-slate-700 text-slate-300 hover:border-sky-500/50'
                       }">
                         ${item.syncedMonth ? 'En mes' : '+ Mes'}
-                      </button>
+                      </button>` : ''}
                       <button data-edit-witem="${w.key}|${item.id}" class="p-1 text-slate-400 hover:text-white transition" title="Editar">
                         <i data-lucide="pencil" class="w-3.5 h-3.5"></i>
                       </button>
@@ -1955,7 +1957,7 @@
     function openWeeklyExpenseModal(defaultWeekKey = null, existing = null) {
       const visibleWeeks = getVisibleFourWeeks();
       const targetKey = defaultWeekKey || visibleWeeks[0]?.key;
-      const cat = existing?.category || 'prioridades';
+      const cat = existing ? (existing.category || '') : '';
       openModal(existing ? 'Editar Pago / Tarea Semanal' : 'Nuevo Pago / Tarea Semanal', `
         <form id="formWExp" class="space-y-3.5">
           <div>
@@ -1979,8 +1981,9 @@
             </div>
           </div>
           <div>
-            <label class="text-xs font-semibold text-slate-300 block mb-1">Categoría (para pasar al mes)</label>
+            <label class="text-xs font-semibold text-slate-300 block mb-1">Etiqueta del presupuesto (opcional)</label>
             <select id="weCat" class="w-full bg-surface-850 border border-slate-700 rounded-xl px-3 py-2.5 text-xs text-white">
+              <option value="" ${cat === '' ? 'selected' : ''}>Sin etiqueta (fuera del presupuesto)</option>
               <option value="fijos" ${cat === 'fijos' ? 'selected' : ''}>Gastos Fijos</option>
               <option value="prioridades" ${cat === 'prioridades' ? 'selected' : ''}>Compras Prioritarias</option>
               <option value="cielo" ${cat === 'cielo' ? 'selected' : ''}>Restauración del Cielo</option>
