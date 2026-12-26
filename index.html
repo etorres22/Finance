@@ -277,8 +277,8 @@
             </h2>
             <p class="text-xs text-slate-400 mt-0.5">Lista de pagos, cuotas y gastos pendientes desde la semana actual con fechas automáticas</p>
           </div>
-          <div class="flex items-center gap-2">
-            <div class="flex items-center bg-surface-850 border border-slate-700/80 rounded-xl p-0.5">
+          <div class="flex flex-wrap items-center gap-2 w-full sm:w-auto">
+            <div class="flex items-center bg-surface-850 border border-slate-700/80 rounded-xl p-0.5 shrink-0">
               <button id="btnWeekPrev" title="Ver semana anterior" class="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-surface-700 transition">
                 <i data-lucide="chevron-left" class="w-4 h-4"></i>
               </button>
@@ -289,11 +289,19 @@
                 <i data-lucide="chevron-right" class="w-4 h-4"></i>
               </button>
             </div>
-            <button id="btnAddWeeklyExpense" class="px-3.5 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-semibold flex items-center gap-1.5 transition">
-              <i data-lucide="plus" class="w-3.5 h-3.5"></i> Pago / Tarea
+            <button id="btnCarryOverPending" title="Mover pagos pendientes de semanas anteriores a la semana actual" class="px-3 py-2 rounded-xl bg-surface-800 hover:bg-surface-700 border border-slate-700 text-slate-200 text-xs font-semibold flex items-center justify-center gap-1.5 whitespace-nowrap transition">
+              <i data-lucide="corner-down-right" class="w-3.5 h-3.5 text-amber-400 shrink-0"></i>
+              <span>Arrastrar pendientes</span>
+              <span id="carryOverBadge" class="hidden px-1.5 py-0.5 rounded-full bg-amber-500/20 text-amber-300 text-[10px] font-bold">0</span>
+            </button>
+            <button id="btnAddWeeklyExpense" class="flex-1 sm:flex-none px-3.5 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-semibold flex items-center justify-center gap-1.5 whitespace-nowrap transition">
+              <i data-lucide="plus" class="w-3.5 h-3.5 shrink-0"></i> Pago / Tarea
             </button>
           </div>
         </div>
+
+        <!-- Past Pending Carry-Over Banner (shown automatically when past weeks have unpaid items) -->
+        <div id="pastPendingBanner" class="hidden p-3 rounded-xl bg-amber-500/10 border border-amber-500/30 flex flex-wrap items-center justify-between gap-2.5"></div>
 
         <!-- 4-Week Pending Summary Strip -->
         <div id="weeklySummaryStrip" class="grid grid-cols-2 lg:grid-cols-4 gap-3"></div>
@@ -486,6 +494,26 @@
         list.push({ key, label, badge, isCurrent, items: state.weeklyTasksByStart[key] });
       }
       return list;
+    }
+
+    function getPastPendingWeeklyTasks() {
+      const currentKey = getMondayKey(getMondayDate(new Date()));
+      const entries = [];
+      const map = state.weeklyTasksByStart || {};
+      const pastKeys = Object.keys(map).filter(k => k < currentKey).sort();
+      for (const k of pastKeys) {
+        const items = map[k] || [];
+        const [y, m, d] = k.split('-').map(Number);
+        const startDate = new Date(y, (m || 1) - 1, d || 1);
+        const endDate = addDays(startDate, 6);
+        const weekLabel = `${fmtDDMM(startDate)} - ${fmtDDMM(endDate)}`;
+        for (const it of items) {
+          if (!it.done) {
+            entries.push({ weekKey: k, weekLabel, item: it });
+          }
+        }
+      }
+      return entries;
     }
 
     function createDefaultState() {
@@ -1415,6 +1443,32 @@
     // ==================== RENDER: TAB 3 PLAN SEMANAL ====================
     function renderWeeks() {
       const visibleWeeks = getVisibleFourWeeks();
+      const pastPending = getPastPendingWeeklyTasks();
+      const carryBadge = document.getElementById('carryOverBadge');
+      const pastBanner = document.getElementById('pastPendingBanner');
+      if (carryBadge) {
+        carryBadge.textContent = String(pastPending.length);
+        carryBadge.classList.toggle('hidden', pastPending.length === 0);
+      }
+      if (pastBanner) {
+        if (pastPending.length > 0) {
+          const pastTotal = Math.round(pastPending.reduce((s, p) => s + parseNum(p.item.amount), 0) * 100) / 100;
+          pastBanner.classList.remove('hidden');
+          pastBanner.innerHTML = `
+            <div class="flex items-center gap-2 text-xs text-amber-200">
+              <i data-lucide="alert-circle" class="w-4 h-4 text-amber-400 shrink-0"></i>
+              <span>Tienes <strong>${pastPending.length}</strong> pago(s) pendiente(s) de semanas pasadas (<strong>${fmtMoney(pastTotal)}</strong>).</span>
+            </div>
+            <button id="btnBannerCarryOver" class="px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-bold transition shrink-0">
+              Mover a esta semana
+            </button>
+          `;
+          document.getElementById('btnBannerCarryOver').addEventListener('click', openCarryOverModal);
+        } else {
+          pastBanner.classList.add('hidden');
+          pastBanner.innerHTML = '';
+        }
+      }
       const summaries = visibleWeeks.map(w => {
         const items = w.items || [];
         const expAll = Math.round(items.reduce((s, i) => s + parseNum(i.amount), 0) * 100) / 100;
@@ -2034,6 +2088,56 @@
       });
     }
 
+    function openCarryOverModal() {
+      const pastPending = getPastPendingWeeklyTasks();
+      if (pastPending.length === 0) {
+        showToast('No hay pagos pendientes de semanas anteriores');
+        return;
+      }
+      const currentKey = getMondayKey(getMondayDate(new Date()));
+      const currentEnd = addDays(getMondayDate(new Date()), 6);
+      const currentLabel = `${fmtDDMM(getMondayDate(new Date()))} - ${fmtDDMM(currentEnd)}`;
+      const totalAmt = Math.round(pastPending.reduce((s, p) => s + parseNum(p.item.amount), 0) * 100) / 100;
+
+      openModal('Arrastrar pendientes a esta semana', `
+        <div class="space-y-3">
+          <p class="text-xs text-slate-300 leading-relaxed">
+            Se moverán <strong>${pastPending.length}</strong> pago(s) sin tachar (<strong>${fmtMoney(totalAmt)}</strong>) a la semana actual (<strong>${currentLabel}</strong>):
+          </p>
+          <div class="space-y-1.5 max-h-52 overflow-y-auto pr-1">
+            ${pastPending.map(p => `
+              <div class="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-surface-850 border border-slate-800 text-xs">
+                <div class="min-w-0">
+                  <div class="font-semibold text-slate-100 truncate">${escapeHtml(p.item.name)}</div>
+                  <div class="text-[10px] text-slate-400">De sem. ${escapeHtml(p.weekLabel)}</div>
+                </div>
+                <span class="font-bold text-amber-400 shrink-0">${fmtMoney(p.item.amount)}</span>
+              </div>
+            `).join('')}
+          </div>
+          <div class="flex justify-end gap-2 pt-2">
+            <button type="button" id="cancelModalBtn" class="px-4 py-2 rounded-xl bg-surface-800 text-slate-300 text-xs font-semibold">Cancelar</button>
+            <button type="button" id="confirmCarryBtn" class="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-bold">Mover a esta semana</button>
+          </div>
+        </div>
+      `, () => {
+        document.getElementById('cancelModalBtn').addEventListener('click', closeModal);
+        document.getElementById('confirmCarryBtn').addEventListener('click', () => {
+          if (!state.weeklyTasksByStart[currentKey]) state.weeklyTasksByStart[currentKey] = [];
+          for (const p of pastPending) {
+            state.weeklyTasksByStart[p.weekKey] = (state.weeklyTasksByStart[p.weekKey] || []).filter(x => x.id !== p.item.id);
+            state.weeklyTasksByStart[currentKey].push(p.item);
+          }
+          state.weekOffset = 0;
+          saveState();
+          closeModal();
+          renderWeeks();
+          lucide.createIcons();
+          showToast(`${pastPending.length} pendiente(s) movidos a la semana actual`);
+        });
+      });
+    }
+
     function openConfirmModal(title, message, onConfirm) {
       openModal(title, `
         <p class="text-xs text-slate-300 leading-relaxed">${escapeHtml(message)}</p>
@@ -2099,6 +2203,7 @@
       });
 
       // Weekly controls
+      document.getElementById('btnCarryOverPending').addEventListener('click', openCarryOverModal);
       document.getElementById('btnAddWeeklyExpense').addEventListener('click', () => openWeeklyExpenseModal());
       document.getElementById('btnWeekPrev').addEventListener('click', () => {
         state.weekOffset = (Number(state.weekOffset) || 0) - 1;
